@@ -141,12 +141,23 @@ window.AP = window.AP || {};
     d.line(U(A0), -(mn(A0) - th), U(A1), -(mn(A1) - th), st(ts, LW.thin, { layer: 'ROOF' }));
     // gutters: a strip along eaves facing the viewer, the end profile on eaves seen side-on
     const gs = st(ts, light ? LW.fine : LW.thin, { layer: 'ROOF', fill: '#ffffff', stroke: light ? '#666666' : '#000000' }), G = AP.GUTTER_W;
+    // where the gutter note points: a gutter actually drawn in this view, the outermost one
+    // (a strip facing the viewer wins over an end seen side-on)
+    const gutS = [], gutE = [];
+    const gutAt = (u, z, face) => (face ? gutS : gutE).push({ u, z });
     for (const e of AP.roofEaves(R)) {
       if (e.valley) continue;
       const toward = M.dp(e.n[0], e.n[1]) - M.dp(0, 0); // > 0: the eave faces the viewer
       const u0 = M.u(e.p0[0], e.p0[1]), u1 = M.u(e.p1[0], e.p1[1]), zg = e.z - th;
-      if (toward > 0.5) d.rect2(Math.min(u0, u1), -(zg + 0.02), Math.max(u0, u1), -(zg - G), gs);
-      else if (Math.abs(toward) < 0.5) { const un = M.u(e.n[0], e.n[1]) - M.u(0, 0), ue = u0; d.rect2(ue, -(zg + 0.02), ue + un * G, -(zg - G), gs); }
+      if (toward > 0.5) { d.rect2(Math.min(u0, u1), -(zg + 0.02), Math.max(u0, u1), -(zg - G), gs); gutAt(Math.max(u0, u1) - Math.min(0.6, Math.abs(u1 - u0) * 0.15), zg - G / 2, true); }
+      else if (Math.abs(toward) < 0.5) { const un = M.u(e.n[0], e.n[1]) - M.u(0, 0), ue = u0; d.rect2(ue, -(zg + 0.02), ue + un * G, -(zg - G), gs); gutAt(ue + un * G / 2, zg - G / 2); }
+    }
+    let gutPt = null;
+    if (gutS.length) gutPt = gutS.reduce((a, b) => (b.u > a.u ? b : a));
+    else if (gutE.length) {
+      const us = AP.roofEaves(R).flatMap(e => [M.u(e.p0[0], e.p0[1]), M.u(e.p1[0], e.p1[1])]);
+      const c = (Math.min(...us) + Math.max(...us)) / 2; // middle of the roof in this view
+      gutPt = gutE.reduce((a, b) => (Math.abs(b.u - c) > Math.abs(a.u - c) + 1e-6 ? b : a));
     }
     const viewAlongRidge = (along === 'x') === R.ridgeX; // looking at the long side
     const sl = st(ts, LW.thin, { layer: 'ROOF', stroke: light ? '#666666' : '#000000' });
@@ -167,7 +178,7 @@ window.AP = window.AP || {};
     }
     // where the roof notes point: the ridge, the roofing sheet, the fascia at the eave
     const aS = A0 + (A1 - A0) * 0.22, uE = Math.max(U(A0), U(A1)), aE = U(A1) >= U(A0) ? A1 : A0;
-    const note = { ridge: ridges.sort((p, q) => q.z - p.z)[0] || null, slope: { u: U(aS), z: mx(aS) - 0.02 }, eave: { u: uE - 0.05, z: mn(aE) - th - 0.05 }, gutter: AP.roofEaves(R).length > 0, kubo: R.type === 'kubo' };
+    const note = { ridge: ridges.sort((p, q) => q.z - p.z)[0] || null, slope: { u: U(aS), z: mx(aS) - 0.02 }, eave: { u: uE - 0.05, z: mn(aE) - th - 0.05 }, gutter: gutPt, kubo: R.type === 'kubo' };
     return { u0: Math.min(U(A0), U(A1)), u1: Math.max(U(A0), U(A1)), zMax: R.zMax, note };
   }
 
@@ -308,7 +319,7 @@ window.AP = window.AP || {};
       if (N.ridge) L.push({ txt: 'RIDGE ROLL GA. 26', u: N.ridge.u, z: N.ridge.z, up: true });
       L.push({ txt: N.kubo ? 'CLAY-LOOK ROOFING' : 'LONG SPAN ROOFING GA. 26', u: N.slope.u, z: N.slope.z, up: true });
       L.push({ txt: 'FIBER CEMENT FASCIA', u: N.eave.u, z: N.eave.z, up: true });
-      if (N.gutter) L.push({ txt: '150mm G.I. GUTTER', u: N.eave.u + 0.08, z: N.eave.z - 0.1, up: true });
+      if (N.gutter) L.push({ txt: '150mm G.I. GUTTER', u: N.gutter.u, z: N.gutter.z, up: true });
     }
     if (FE === 'leader') {
       d.text((uMin + uMax) / 2, P.settings.plinth + 5 * ts, 'EXTERIOR WALL FINISH: ' + (S.extFinish || 'PLAIN CEMENT PLASTER, PAINT FINISH'), 2 * ts, { anchor: 'middle' });
